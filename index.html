@@ -106,7 +106,7 @@ ul.ord .row.s-d .box:before{border-color:var(--ok)}ul.ord .row.s-c .box:before{b
 footer{max-width:980px;margin:0 auto;padding:0 max(4vw,14px) 40px;color:var(--mut);font-size:13px}
 footer a{color:var(--go)}footer p{margin:0 0 8px;max-width:70ch}
 .bk{padding:14px max(5vw,16px);background:var(--soft);font-size:15px}.bk p{margin:0}.up{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);font-weight:600;cursor:pointer}.up input{display:none}
-.gate{max-width:440px;margin:8vh auto;text-align:center}.gate h2{font-size:28px;margin:0 0 8px}.gate p{color:var(--mut)}.gate button{margin-top:12px;width:100%}
+.gate{max-width:440px;margin:8vh auto;text-align:center}.gate h2{font-size:28px;margin:0 0 8px}.gate p{color:var(--mut)}.gate button{margin-top:12px;width:100%}.gbtn{display:flex;justify-content:center;min-height:44px;margin-top:16px}.gmsg{color:var(--ink)!important;background:var(--soft);padding:10px 12px;border-radius:10px}
 .ro input,.ro select,.ro textarea,.ro button.w{pointer-events:none;opacity:.6}
 @media(max-width:600px){.newnote{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:no-preference){.meter span{transition:width .4s ease}}
@@ -142,6 +142,7 @@ footer a{color:var(--go)}footer p{margin:0 0 8px;max-width:70ch}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://accounts.google.com/gsi/client" async></script>
 <script type="application/json" id="state">{"people":[]}</script>
 <script>
 {
@@ -268,14 +269,36 @@ function pushCloud(){
    .catch(e=>setStatus(e&&e.code==='permission-denied'?'Esta cuenta no tiene permiso para guardar':'Sin conexión: se enviará al volver'));
   if(!navigator.onLine)setStatus('Sin conexión: se enviará al volver');
 }
+const STANDALONE=(()=>{try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}})();
+const GCID=CFG&&CFG.googleClientId;let gisReady=false;
 function gateView(){
-  app.innerHTML=gate==='wait'?'<div class="gate"><p>Conectando…</p></div>':`<div class="gate"><h2>Entrar</h2><p>La lista del obispado se guarda en línea y se sincroniza entre dispositivos. Entre con una cuenta de Google autorizada.</p><button class="pri" id="gin" type="button">Entrar con Google</button>${gmsg?'<p>'+esc(gmsg)+'</p>':''}${gate==='denied'?'<button id="gout" type="button">Usar otra cuenta</button>':''}</div>`;
+  if(gate==='wait'){app.innerHTML='<div class="gate"><p>Conectando…</p></div>';return}
+  const main=GCID?'<div id="gbtn" class="gbtn"></div><button class="ghost" id="gin" type="button">¿No aparece el botón? Otra forma de entrar</button>':'<button class="pri" id="gin" type="button">Entrar con Google</button>';
+  app.innerHTML=`<div class="gate"><h2>Entrar</h2><p>La lista del obispado y del consejo de barrio se guarda en línea y se sincroniza entre dispositivos. Entre con una cuenta de Google autorizada.</p>${main}${gmsg?'<p class="gmsg">'+esc(gmsg)+'</p>':''}${gmsg&&STANDALONE?'<button id="gcopy" type="button">Copiar enlace para abrir en el navegador</button>':''}${gate==='denied'?'<button id="gout" type="button">Usar otra cuenta</button>':''}</div>`;
+  mountGis();
+}
+function mountGis(){
+  if(!GCID)return;let tries=0;
+  (function go(){const el=document.getElementById('gbtn');if(!el)return;
+    const g=window.google&&google.accounts&&google.accounts.id;
+    if(!g){if(++tries<40)setTimeout(go,250);return}
+    if(!gisReady){g.initialize({client_id:GCID,callback:onCred,auto_select:false,cancel_on_tap_outside:true,use_fedcm_for_prompt:true,use_fedcm_for_button:true,itp_support:true,context:'signin'});gisReady=true}
+    g.renderButton(el,{type:'standard',theme:'filled_blue',size:'large',text:'signin_with',shape:'pill',locale:'es',width:280});
+    if(gate==='login')g.prompt();
+  })();
+}
+function onCred(r){
+  if(!r||!r.credential)return;
+  gate='wait';render();
+  auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(r.credential))
+   .catch(e=>{gate='login';gmsg='No se pudo entrar ('+(e&&e.code||'error')+').';render()});
 }
 function login(){
+  if(STANDALONE){gmsg='En la app instalada, esta forma de entrar puede fallar. Abra el enlace en Chrome o Safari, entre allí y luego vuelva a la app.';render();return}
   const pr=new firebase.auth.GoogleAuthProvider();pr.setCustomParameters({prompt:'select_account'});
   auth.signInWithPopup(pr).catch(e=>{const c=e&&e.code||'';
-    if(/popup-blocked|operation-not-supported|cancelled-popup|web-storage/.test(c))auth.signInWithRedirect(pr);
-    else if(!/popup-closed/.test(c)){gmsg='No se pudo entrar ('+c+').';render()}});
+    if(/popup-closed|cancelled-popup/.test(c))return;
+    gmsg=/popup-blocked/.test(c)?'El navegador bloqueó la ventana de Google. Permita ventanas emergentes para este sitio e intente de nuevo.':'No se pudo entrar ('+c+').';render()});
 }
 function logout(){if(unsub){unsub();unsub=null}try{localStorage.removeItem('senda')}catch(e){}S={people:[]};gmsg='';setStatus('Cerrando sesión…');auth.signOut().then(()=>firebase.firestore().terminate()).then(()=>firebase.firestore().clearPersistence()).catch(()=>{}).then(()=>location.reload())}
 function subscribe(){
@@ -303,6 +326,7 @@ app.addEventListener('focusout',()=>{if(pendingRemote)setTimeout(()=>{const a=do
 app.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.id==='gin'){login();return}
+  if(t.id==='gcopy'){navigator.clipboard.writeText(location.origin+location.pathname).then(()=>{t.textContent='Enlace copiado'}).catch(()=>{t.textContent=location.origin+location.pathname});return}
   if(t.hasAttribute('data-fopen')){fOpen=!fOpen;render();return}
   if(t.hasAttribute('data-fclose')){fOpen=false;render();return}
   if(t.hasAttribute('data-fclear')){F={org:[],tipo:[]};saveF();render();return}
@@ -355,8 +379,7 @@ if(CLOUD){
   firebase.initializeApp(CFG);auth=firebase.auth();const db=firebase.firestore();
   try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
   docRef=db.collection('barrios').doc(CFG.barrioDoc||'bajo-boquete');
-  auth.getRedirectResult().catch(e=>{gmsg='No se pudo entrar ('+(e&&e.code||'')+').';render()});
-  auth.onAuthStateChanged(u=>{user=u;const o=document.getElementById('out');o.hidden=!u;
+    auth.onAuthStateChanged(u=>{user=u;const o=document.getElementById('out');o.hidden=!u;
     if(!u){if(unsub){unsub();unsub=null}gate='login';setStatus('Sin sesión');render();return}
     gate='wait';render();subscribe()});
   document.getElementById('out').addEventListener('click',logout);
