@@ -8,5 +8,6 @@ window.FIREBASE_CONFIG = {
   storageBucket: "senda-bajo-boquete.firebasestorage.app",
   messagingSenderId: "143931231821",
   appId: "1:143931231821:web:de65315dbb04dd8c13d604",
-  barrioDoc: "bajo-boquete"
+  barrioDoc: "bajo-boquete",
+  googleClientId: "143931231821-k4jhcskvifm075qc8l38env7fvbglt46.apps.googleusercontent.com"
 };
