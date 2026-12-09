@@ -106,7 +106,7 @@ ul.ord .row.s-d .box:before{border-color:var(--ok)}ul.ord .row.s-c .box:before{b
 footer{max-width:980px;margin:0 auto;padding:0 max(4vw,14px) 40px;color:var(--mut);font-size:13px}
 footer a{color:var(--go)}footer p{margin:0 0 8px;max-width:70ch}
 .bk{padding:14px max(5vw,16px);background:var(--soft);font-size:15px}.bk p{margin:0}.up{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);font-weight:600;cursor:pointer}.up input{display:none}
-.gate{max-width:440px;margin:8vh auto;text-align:center}.gate h2{font-size:28px;margin:0 0 8px}.gate p{color:var(--mut)}.gate button{margin-top:12px;width:100%}.gbtn{display:flex;justify-content:center;min-height:44px;margin-top:16px}.gmsg{color:var(--ink)!important;background:var(--soft);padding:10px 12px;border-radius:10px}
+.gate{max-width:440px;margin:8vh auto;text-align:center}.gate h2{font-size:28px;margin:0 0 8px}.gate p{color:var(--mut)}.gate button{margin-top:12px;width:100%}.gbtn{display:flex;justify-content:center;min-height:44px;margin-top:16px}.btnlink{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:12px;border-radius:10px;background:#b3202b;color:#fff;font-weight:600;text-decoration:none}.gnote{font-size:14px}.gmsg{color:var(--ink)!important;background:var(--soft);padding:10px 12px;border-radius:10px}
 .ro input,.ro select,.ro textarea,.ro button.w{pointer-events:none;opacity:.6}
 @media(max-width:600px){.newnote{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:no-preference){.meter span{transition:width .4s ease}}
@@ -270,11 +270,13 @@ function pushCloud(){
   if(!navigator.onLine)setStatus('Sin conexión: se enviará al volver');
 }
 const STANDALONE=(()=>{try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}})();
-const GCID=CFG&&CFG.googleClientId;let gisReady=false;
+const GCID=CFG&&CFG.googleClientId;
+const ANDROID=/Android/i.test(navigator.userAgent);
+const CHROME_URL='intent://'+location.host+location.pathname+'#Intent;scheme=https;package=com.android.chrome;end';let gisReady=false;
 function gateView(){
   if(gate==='wait'){app.innerHTML='<div class="gate"><p>Conectando…</p></div>';return}
   const main=GCID?'<div id="gbtn" class="gbtn"></div><button class="ghost" id="gin" type="button">¿No aparece el botón? Otra forma de entrar</button>':'<button class="pri" id="gin" type="button">Entrar con Google</button>';
-  app.innerHTML=`<div class="gate"><h2>Entrar</h2><p>La lista del obispado y del consejo de barrio se guarda en línea y se sincroniza entre dispositivos. Entre con una cuenta de Google autorizada.</p>${main}${gmsg?'<p class="gmsg">'+esc(gmsg)+'</p>':''}${gmsg&&STANDALONE?'<button id="gcopy" type="button">Copiar enlace para abrir en el navegador</button>':''}${gate==='denied'?'<button id="gout" type="button">Usar otra cuenta</button>':''}</div>`;
+  app.innerHTML=`<div class="gate"><h2>Entrar</h2><p>La lista del obispado y del consejo de barrio se guarda en línea y se sincroniza entre dispositivos. Entre con una cuenta de Google autorizada.</p>${main}${gmsg?'<p class="gmsg">'+esc(gmsg)+'</p>':''}${STANDALONE&&ANDROID?`<a class="btnlink" href="${CHROME_URL}">Entrar desde Chrome</a><p class="gnote">Se abre Chrome: entre ahí con Google y luego vuelva a esta app; la sesión se comparte.</p>`:''}${gmsg&&STANDALONE&&!ANDROID?'<button id="gcopy" type="button">Copiar enlace para abrir en Safari</button>':''}${gate==='denied'?'<button id="gout" type="button">Usar otra cuenta</button>':''}</div>`;
   mountGis();
 }
 function mountGis(){
@@ -294,7 +296,7 @@ function onCred(r){
    .catch(e=>{gate='login';gmsg='No se pudo entrar ('+(e&&e.code||'error')+').';render()});
 }
 function login(){
-  if(STANDALONE){gmsg='En la app instalada, esta forma de entrar puede fallar. Abra el enlace en Chrome o Safari, entre allí y luego vuelva a la app.';render();return}
+  if(STANDALONE){gmsg=ANDROID?'En la app instalada, toque “Entrar desde Chrome”.':'En la app instalada este botón puede fallar. Copie el enlace, ábralo en Safari y entre allí.';render();return}
   const pr=new firebase.auth.GoogleAuthProvider();pr.setCustomParameters({prompt:'select_account'});
   auth.signInWithPopup(pr).catch(e=>{const c=e&&e.code||'';
     if(/popup-closed|cancelled-popup/.test(c))return;
@@ -362,7 +364,8 @@ document.getElementById('copy').addEventListener('click',async()=>{
   try{await navigator.clipboard.writeText('Senda de los convenios — '+fmt(today())+'\n\n'+txt);setStatus('Resumen copiado')}catch(e){setStatus('No se pudo copiar')}
 });
 window.addEventListener('hashchange',()=>{pendingDel=null;render()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&dirty){clearTimeout(timer);const a=document.activeElement;if(a&&a.blur)a.blur();save()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&CLOUD&&!user&&gate==='login'){setTimeout(()=>{if(!user)location.reload()},1200)}
+if(document.hidden&&dirty){clearTimeout(timer);const a=document.activeElement;if(a&&a.blur)a.blur();save()}});
 
 if(!location.hash){const v=ls('view');if(v&&P(v))history.replaceState(null,'','#'+v)}
 render();
